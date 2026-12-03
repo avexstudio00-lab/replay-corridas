@@ -1,0 +1,23 @@
+# Replay de Corridas
+
+Protótipo de aplicação web que monta um vídeo vertical (1080×1920, formato Reels) do dia de trabalho de um motorista de aplicativo: o carrinho percorre cada trajeto no mapa, com o selo do app (Uber ou 99), o valor da corrida e o faturamento acumulado.
+
+## Como usar
+1. Escolha o tipo e a cor do carro.
+2. Cadastre as corridas: horário, app, categoria, valor, origem e destino (busca de endereço) e uma legenda opcional.
+3. **Pré-visualizar** para assistir; **Gerar vídeo** para gravar e baixar (MP4 no Chrome/Safari atuais, WebM nos demais).
+
+As corridas ficam salvas no navegador.
+
+## Tecnologia
+- Site estático (HTML/CSS/JS puro), sem etapa de build. Deploy na Vercel.
+- Mapa: MapLibre GL + estilos CARTO (dados © OpenStreetMap).
+- Rotas: OSRM (servidor público de demonstração). Para produção, trocar por um servidor próprio ou Mapbox.
+- Busca de endereços: Photon (komoot).
+- Vídeo: o mapa é renderizado fora da tela e composto num `<canvas>` junto com os overlays; a gravação usa `MediaRecorder`.
+
+## Arquivos
+- `index.html`: estrutura da página
+- `styles.css`: visual
+- `cars.js`: desenho dos carros vistos de cima
+- `app.js`: estado, rotas, linha do tempo da animação, overlays e exportação

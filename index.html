@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Replay de Corridas</title>
+  <meta name="theme-color" content="#0b0d10" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link href="styles.css" rel="stylesheet" />
+</head>
+<body>
+  <!-- Mapa renderizado fora da tela; o vídeo é composto no canvas #stage -->
+  <div id="map"></div>
+
+  <div class="app">
+    <section class="preview">
+      <div class="stage-box">
+        <canvas id="stage" width="1080" height="1920"></canvas>
+        <div id="loading" class="loading hidden"><div class="spinner"></div><span id="loadingText">Carregando…</span></div>
+      </div>
+      <div class="controls">
+        <button id="btnPlay" class="btn">▶ Pré-visualizar</button>
+        <input id="scrub" type="range" min="0" max="1000" value="0" />
+        <span id="timeLabel" class="time">0:00</span>
+      </div>
+      <button id="btnExport" class="btn primary wide">⬇ Gerar vídeo</button>
+      <div id="result" class="result hidden">
+        <video id="resultVideo" playsinline controls></video>
+        <a id="resultLink" class="btn primary wide" download>Baixar vídeo</a>
+      </div>
+      <p class="hint">Mantenha esta aba aberta enquanto o vídeo é gerado.</p>
+    </section>
+
+    <section class="editor">
+      <header class="brand">
+        <div class="logo">▲</div>
+        <div>
+          <h1>Replay de Corridas</h1>
+          <p>Monte o vídeo do seu dia no mapa</p>
+        </div>
+      </header>
+
+      <div class="card">
+        <h2>Seu carro</h2>
+        <div id="carTypes" class="car-types"></div>
+        <div id="carColors" class="swatches"></div>
+      </div>
+
+      <div class="card">
+        <h2>Vídeo</h2>
+        <label class="field">
+          <span>Título de abertura <em>(vazio = automático)</em></span>
+          <input id="title" type="text" placeholder="Ex.: Fiz R$ 366,44 na Uber" />
+        </label>
+        <div class="row">
+          <label class="field">
+            <span>Mapa</span>
+            <select id="theme">
+              <option value="dark">Escuro</option>
+              <option value="light">Claro</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Velocidade</span>
+            <select id="speed">
+              <option value="1.4">Lenta</option>
+              <option value="1">Normal</option>
+              <option value="0.7">Rápida</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Corridas</h2>
+          <span id="totalLabel" class="total"></span>
+        </div>
+        <div id="rides"></div>
+        <button id="btnAdd" class="btn wide">+ Adicionar corrida</button>
+        <button id="btnReset" class="btn ghost wide">Restaurar exemplo</button>
+      </div>
+
+      <p class="credits">Mapa © OpenStreetMap · © CARTO · Rotas OSRM · Busca Photon</p>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="cars.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
