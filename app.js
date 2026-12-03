@@ -10,11 +10,41 @@
   const W = 1080, H = 1920;
   const { CAR_TYPES, CAR_COLORS, drawCar, roundRect } = window.Cars;
 
-  const STYLES = {
+  const BASES = {
     dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
     light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+    voyager: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   };
+  // Estilos de mapa: base CARTO + recoloração opcional
+  const MAP_STYLES = {
+    dark: { label: 'Escuro', base: 'dark', sw: ['#111214', '#3b3e44'] },
+    light: { label: 'Claro', base: 'light', sw: ['#f3f3f1', '#c9cacc'] },
+    voyager: { label: 'Colorido', base: 'voyager', sw: ['#f4f1ea', '#8fc1e3'] },
+    navy: { label: 'Azul noite', base: 'dark', sw: ['#0a1628', '#2a4a75'],
+      c: { bg: '#0a1628', water: '#050d1a', land: '#0d1c33', road: '#2f5384', minor: '#1b3355', building: '#13243d', label: '#8fa8c8' } },
+    purple: { label: 'Roxo', base: 'dark', sw: ['#160f24', '#563a85'],
+      c: { bg: '#160f24', water: '#0b0614', land: '#1c1330', road: '#563a85', minor: '#33244f', building: '#22183a', label: '#bba6de' } },
+    forest: { label: 'Verde', base: 'dark', sw: ['#0d1a14', '#2d5a45'],
+      c: { bg: '#0d1a14', water: '#06110c', land: '#10221a', road: '#336a51', minor: '#1d3b2e', building: '#163024', label: '#94c2ac' } },
+    graphite: { label: 'Grafite', base: 'dark', sw: ['#24272c', '#555a63'],
+      c: { bg: '#24272c', water: '#16181b', land: '#2a2d33', road: '#555a63', minor: '#3b3f46', building: '#30343a', label: '#a7adb7' } },
+    wine: { label: 'Vinho', base: 'dark', sw: ['#1e0c12', '#6b2a3c'],
+      c: { bg: '#1e0c12', water: '#120509', land: '#241017', road: '#6b2a3c', minor: '#3f1a25', building: '#2c131c', label: '#d6a3b2' } },
+  };
+  const ROUTE_COLORS = [
+    { id: 'verde', hex: '#22e58b', label: 'Verde' },
+    { id: 'amarelo', hex: '#ffd400', label: 'Amarelo' },
+    { id: 'azul', hex: '#2f9bff', label: 'Azul' },
+    { id: 'rosa', hex: '#ff4fa3', label: 'Rosa' },
+    { id: 'laranja', hex: '#ff8a1f', label: 'Laranja' },
+    { id: 'vermelho', hex: '#ff3b3b', label: 'Vermelho' },
+    { id: 'roxo', hex: '#a66bff', label: 'Roxo' },
+    { id: 'branco', hex: '#ffffff', label: 'Branco' },
+  ];
   const GREEN = '#22e58b';
+  const routeColor = () => (ROUTE_COLORS.find((c) => c.id === state.routeColor) || ROUTE_COLORS[0]).hex;
+  const mapPreset = () => MAP_STYLES[state.mapStyle] || MAP_STYLES.dark;
+  const isLightMap = () => mapPreset().base !== 'dark';
 
   const CATEGORIES = {
     uber: ['UberX', 'Comfort', 'Black', 'Flash', 'Moto'],
@@ -25,26 +55,27 @@
   const EXAMPLE = {
     car: { type: 'sedan', color: 'prata' },
     title: '',
-    theme: 'dark',
+    mapStyle: 'dark',
+    routeColor: 'verde',
     speed: '1',
     rides: [
       {
         time: '09:12', app: 'uber', category: 'Comfort', value: '76,87',
         origin: { label: 'Alphaville, Barueri', short: 'Alphaville', lat: -23.4987, lon: -46.8487 },
         dest: { label: 'Vila Olímpia, São Paulo', short: 'Vila Olímpia', lat: -23.5955, lon: -46.6866 },
-        caption: 'Acompanha. Saí de Alphaville',
+        caption: 'Acompanha. Saí de Alphaville', km: '', min: '',
       },
       {
         time: '10:39', app: '99', category: '99 Plus', value: '16,60',
         origin: { label: 'Cidade Monções, São Paulo', short: 'Cidade Monções', lat: -23.6075, lon: -46.6935 },
         dest: { label: 'Santo Amaro, São Paulo', short: 'Santo Amaro', lat: -23.6489, lon: -46.7093 },
-        caption: 'Chegou a hora de abrir o caixa',
+        caption: 'Chegou a hora de abrir o caixa', km: '', min: '',
       },
       {
         time: '11:24', app: 'uber', category: 'UberX', value: '15,38',
         origin: { label: 'Santo Amaro, São Paulo', short: 'Santo Amaro', lat: -23.6489, lon: -46.7093 },
         dest: { label: 'Brooklin, São Paulo', short: 'Brooklin', lat: -23.6125, lon: -46.6890 },
-        caption: 'Pro Brooklin por R$ 15,38',
+        caption: 'Pro Brooklin por R$ 15,38', km: '', min: '',
       },
     ],
   };
@@ -54,7 +85,11 @@
   function loadState() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (s && Array.isArray(s.rides)) return s;
+      if (s && Array.isArray(s.rides)) {
+        if (!s.mapStyle) s.mapStyle = s.theme === 'light' ? 'light' : 'dark';
+        if (!s.routeColor) s.routeColor = 'verde';
+        return s;
+      }
     } catch (e) { /* sem storage */ }
     return JSON.parse(JSON.stringify(EXAMPLE));
   }
@@ -123,49 +158,100 @@
     const key = routeKey(o, d);
     if (routeCache[key]) return routeCache[key];
     try {
-      const cached = JSON.parse(localStorage.getItem('rc-route:' + key));
-      if (cached) return (routeCache[key] = buildPath(cached));
+      const cached = JSON.parse(localStorage.getItem('rc-route2:' + key));
+      if (cached) { const pth = buildPath(cached.coords); pth.duration = cached.duration; return (routeCache[key] = pth); }
     } catch (e) { /* ignora */ }
-    let coords;
+    let coords, duration = null;
     try {
       const url = `https://router.project-osrm.org/route/v1/driving/${o.lon},${o.lat};${d.lon},${d.lat}?overview=full&geometries=geojson`;
       const res = await fetch(url);
       const js = await res.json();
       coords = js.routes[0].geometry.coordinates;
-      try { localStorage.setItem('rc-route:' + key, JSON.stringify(coords)); } catch (e) { /* cheio */ }
+      duration = js.routes[0].duration;
+      try { localStorage.setItem('rc-route2:' + key, JSON.stringify({ coords, duration })); } catch (e) { /* cheio */ }
     } catch (e) {
       console.warn('Rota indisponível, usando linha reta', e);
       coords = [];
       for (let i = 0; i <= 20; i++) coords.push([lerp(o.lon, d.lon, i / 20), lerp(o.lat, d.lat, i / 20)]);
     }
-    return (routeCache[key] = buildPath(coords));
+    const pth = buildPath(coords);
+    pth.duration = duration != null ? duration : (pth.len / 1000) * 120; // ~30 km/h se sem rota
+    return (routeCache[key] = pth);
   }
 
   // ---------- Mapa ----------
-  const map = new maplibregl.Map({
-    container: 'map',
-    style: STYLES[state.theme] || STYLES.dark,
-    center: [-46.66, -23.58],
-    zoom: 11,
-    pitch: 0,
-    pixelRatio: 2,
-    preserveDrawingBuffer: true,
-    canvasContextAttributes: { preserveDrawingBuffer: true },
-    interactive: false,
-    attributionControl: false,
-    fadeDuration: 0,
-  });
+  // O mapa fica visível dentro da prévia (por baixo do canvas de overlays).
+  // Na exportação, cada quadro do mapa é copiado para o canvas e gravado.
+  const PAD_BOTTOM = 230; // empurra o carro para cima, deixando espaço para os cards
+  let mapError = null;
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container: 'map',
+      style: BASES[mapPreset().base],
+      center: [-46.66, -23.58],
+      zoom: 11,
+      pitch: 0,
+      pixelRatio: 2,
+      preserveDrawingBuffer: true,
+      canvasContextAttributes: { preserveDrawingBuffer: true },
+      interactive: false,
+      attributionControl: false,
+      fadeDuration: 0,
+    });
+    map.setPadding({ top: 0, left: 0, right: 0, bottom: PAD_BOTTOM });
+  } catch (e) {
+    mapError = 'Não foi possível iniciar o mapa neste navegador (WebGL indisponível). Tente no Chrome ou Safari atualizado, fora do navegador interno do Instagram/WhatsApp.';
+    console.error(e);
+  }
   let styleReady = false;
   const EMPTY = { type: 'FeatureCollection', features: [] };
 
+  function fitMapToBox() {
+    const box = document.querySelector('.stage-box');
+    const el = $('map');
+    if (!box || !el) return;
+    el.style.transform = `scale(${box.clientWidth / 540})`;
+  }
+  window.addEventListener('resize', fitMapToBox);
+  if (window.ResizeObserver) new ResizeObserver(fitMapToBox).observe(document.querySelector('.stage-box'));
+  fitMapToBox();
+
+  function setP(id, prop, val) { try { map.setPaintProperty(id, prop, val); } catch (e) { /* camada sem a propriedade */ } }
+
+  // Recolore o estilo base conforme a paleta escolhida
+  function applyMapColors() {
+    const c = mapPreset().c;
+    if (!c) return;
+    const layers = (map.getStyle().layers || []);
+    layers.forEach((l) => {
+      const id = l.id.toLowerCase();
+      if (l.type === 'background') setP(l.id, 'background-color', c.bg);
+      else if (l.type === 'fill') {
+        if (id.includes('water')) setP(l.id, 'fill-color', c.water);
+        else if (id.includes('building')) { setP(l.id, 'fill-color', c.building); setP(l.id, 'fill-outline-color', c.building); }
+        else setP(l.id, 'fill-color', c.land);
+      } else if (l.type === 'line') {
+        if (id.includes('water') || id.includes('river')) setP(l.id, 'line-color', c.water);
+        else if (id.includes('case') || id.includes('casing')) setP(l.id, 'line-color', c.bg);
+        else if (/road|bridge|tunnel|highway|street/.test(id)) setP(l.id, 'line-color', /minor|service|path|track|street|sec|link|ramp/.test(id) ? c.minor : c.road);
+        else if (id.includes('boundary') || id.includes('admin')) setP(l.id, 'line-color', c.minor);
+      } else if (l.type === 'symbol') {
+        setP(l.id, 'text-color', c.label);
+        setP(l.id, 'text-halo-color', c.bg);
+      }
+    });
+  }
+
   function addLayers() {
+    applyMapColors();
     if (!map.getSource('routes')) map.addSource('routes', { type: 'geojson', data: EMPTY });
     if (!map.getSource('cur')) map.addSource('cur', { type: 'geojson', data: EMPTY, lineMetrics: true });
-    const color = state.theme === 'light' ? '#10b86a' : GREEN;
+    const color = routeColor();
     map.addLayer({ id: 'routes-done', type: 'line', source: 'routes', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': color, 'line-width': 3.5, 'line-opacity': 0.55 }, filter: ['<', ['get', 'i'], -1] });
     map.addLayer({ id: 'cur-bg', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': state.theme === 'light' ? '#0b0d10' : '#ffffff', 'line-width': 5, 'line-opacity': 0.16 } });
+      paint: { 'line-color': isLightMap() ? '#0b0d10' : '#ffffff', 'line-width': 5, 'line-opacity': 0.16 } });
     map.addLayer({ id: 'cur-glow', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-width': 16, 'line-blur': 10, 'line-opacity': 0.55, 'line-gradient': gradient(0, color) } });
     map.addLayer({ id: 'cur-line', type: 'line', source: 'cur', layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -173,16 +259,29 @@
     lastFilterN = null; lastCurIdx = null; lastProg = null;
     refreshRouteSources();
   }
+  function setRouteColor() {
+    if (!styleReady) return;
+    setP('routes-done', 'line-color', routeColor());
+    lastProg = null;
+    requestFrame();
+  }
   function gradient(p, color) {
     return ['step', ['line-progress'], color, Math.max(0.0001, Math.min(0.9999, p)), 'rgba(0,0,0,0)'];
   }
 
-  map.on('style.load', () => {
-    styleReady = true;
-    addLayers();
-    requestFrame();
-  });
-  map.on('render', composite);
+  if (map) {
+    map.on('style.load', () => {
+      styleReady = true;
+      addLayers();
+      requestFrame();
+    });
+    map.on('render', composite);
+    map.on('error', (e) => console.warn('Mapa:', e && e.error ? e.error.message : e));
+    map.getCanvas().addEventListener('webglcontextlost', () => { mapError = 'O mapa perdeu o contexto gráfico. Recarregue a página.'; composite(); });
+    setTimeout(() => {
+      if (!styleReady && !mapError) { mapError = 'O mapa não carregou. Verifique a internet e recarregue a página.'; composite(); }
+    }, 20000);
+  }
 
   // ---------- Timeline ----------
   let prepared = null; // { rides:[{ride,path,...}], segs, total, overview }
@@ -200,16 +299,24 @@
       for (const ride of state.rides) {
         if (!placeOk(ride.origin) || !placeOk(ride.dest)) continue;
         const path = await fetchRoute(ride.origin, ride.dest);
-        list.push({ ride, path, value: parseMoney(ride.value) });
+        const kmIn = parseMoney(ride.km), minIn = parseMoney(ride.min);
+        list.push({
+          ride, path, value: parseMoney(ride.value),
+          km: kmIn > 0 ? kmIn : path.len / 1000,
+          min: minIn > 0 ? minIn : Math.max(1, Math.round(path.duration / 60)),
+          autoKm: path.len / 1000, autoMin: Math.max(1, Math.round(path.duration / 60)),
+        });
       }
       const speed = parseFloat(state.speed) || 1;
       const segs = [];
       let t = 0;
       const push = (kind, dur, i) => { segs.push({ kind, t0: t, t1: t + dur, i }); t += dur; };
       push('intro', SEG.intro);
-      let acc = 0;
+      let acc = 0, accKm = 0, accMin = 0;
       list.forEach((r, i) => {
         r.before = acc; acc += r.value; r.after = acc;
+        r.kmBefore = accKm; accKm += r.km; r.kmAfter = accKm;
+        r.minBefore = accMin; accMin += r.min; r.minAfter = accMin;
         push('move', SEG.move * (i === 0 ? 1.2 : 1), i);
         const km = r.path.len / 1000;
         push('drive', clamp(3.2 + km * 0.32, 3.8, 9) * speed, i);
@@ -222,15 +329,16 @@
       if (all.length) {
         const b = new maplibregl.LngLatBounds(all[0], all[0]);
         all.forEach((c) => b.extend(c));
-        const cam = map.cameraForBounds(b, { padding: { top: 150, bottom: 330, left: 50, right: 50 } });
+        const cam = map.cameraForBounds(b, { padding: { top: 140, bottom: 120, left: 50, right: 50 } });
         if (cam) overview = { center: cam.center.toArray ? cam.center.toArray() : [cam.center.lng, cam.center.lat], zoom: Math.min(cam.zoom, 14), bearing: 0, pitch: 0 };
       }
-      prepared = { rides: list, segs, total: t, overview, sum: acc };
+      prepared = { rides: list, segs, total: t, overview, sum: acc, sumKm: accKm, sumMin: accMin };
       dirty = false;
       lastFilterN = null; lastCurIdx = null;
       refreshRouteSources();
       hideLoading();
       updateTotals();
+      refreshAutoHints();
       return prepared;
     })();
     try { return await preparing; } finally { preparing = null; }
@@ -261,7 +369,7 @@
   // Calcula tudo que aparece no instante t
   function sceneAt(t) {
     const P = prepared;
-    const sc = { t, cam: null, car: null, card: null, finish: null, intro: 0, outro: 0, caption: null, done: 0, revenue: 0, count: 0, curIdx: -1, prog: 0, showAll: false };
+    const sc = { km: 0, min: 0, t, cam: null, car: null, card: null, finish: null, intro: 0, outro: 0, caption: null, done: 0, revenue: 0, count: 0, curIdx: -1, prog: 0, showAll: false };
     if (!P) return sc;
     t = clamp(t, 0, P.total);
     const seg = P.segs.find((s) => t >= s.t0 && t < s.t1) || P.segs[P.segs.length - 1];
@@ -294,7 +402,7 @@
       } else {
         sc.car = { at: [lerp(fromPt[0], toPt[0], e), lerp(fromPt[1], toPt[1], e)], heading: lerpAng(fromH, toH, e), alpha: 1 };
       }
-      sc.done = i; sc.count = i; sc.revenue = R.before;
+      sc.done = i; sc.count = i; sc.revenue = R.before; sc.km = R.kmBefore; sc.min = R.minBefore;
       sc.curIdx = i; sc.prog = 0;
       if (lt > 0.45) sc.card = { r: R, i, n, a: easeOut(clamp((lt - 0.45) / 0.45, 0, 1)) };
       if (lt > 0.6) sc.caption = { text: R.ride.caption, a: clamp((lt - 0.6) / 0.3, 0, 1) };
@@ -306,7 +414,7 @@
       sc.car = { at: pointAt(R.path, d), heading: carHeading(R, d, sc.cam.bearing), alpha: 1 };
       sc.card = { r: R, i, n, a: 1 };
       sc.caption = { text: R.ride.caption, a: 1 };
-      sc.done = i; sc.count = i; sc.revenue = R.before;
+      sc.done = i; sc.count = i; sc.revenue = R.before; sc.km = lerp(R.kmBefore, R.kmAfter, p); sc.min = lerp(R.minBefore, R.minAfter, p);
       sc.curIdx = i; sc.prog = p;
     } else if (seg.kind === 'finish') {
       const i = seg.i;
@@ -316,7 +424,7 @@
       sc.car = { at: pointAt(R.path, R.path.len), heading: carHeading(R, R.path.len, end.bearing), alpha: 1 };
       sc.finish = { r: R, i, lt };
       const k = easeOut(clamp((lt - 0.15) / 0.55, 0, 1));
-      sc.revenue = lerp(R.before, R.after, k);
+      sc.revenue = lerp(R.before, R.after, k); sc.km = R.kmAfter; sc.min = R.minAfter;
       sc.count = lt > 0.15 ? i + 1 : i;
       sc.done = i + 1; sc.curIdx = i; sc.prog = 1;
       if (lt < 0.25) sc.card = { r: R, i, n, a: 1 - lt / 0.25 };
@@ -328,7 +436,7 @@
       const e = easeInOut(clamp(lt / 0.35, 0, 1));
       sc.cam = lerpCam(from, P.overview, e, 0);
       sc.outro = Math.max(lt, 0.0001);
-      sc.showAll = true; sc.done = n; sc.count = n; sc.revenue = P.sum;
+      sc.showAll = true; sc.done = n; sc.count = n; sc.revenue = P.sum; sc.km = P.sumKm; sc.min = P.sumMin;
       if (last && lt < 0.25) sc.car = { at: pointAt(last.path, last.path.len), heading: carHeading(last, last.path.len, 0), alpha: 1 - lt / 0.25 };
     }
     return sc;
@@ -355,7 +463,7 @@
     }
     const prog = Math.round(scene.prog * 2000) / 2000;
     if (prog !== lastProg && map.getLayer('cur-line')) {
-      const color = state.theme === 'light' ? '#10b86a' : GREEN;
+      const color = routeColor();
       map.setPaintProperty('cur-line', 'line-gradient', gradient(prog, color));
       map.setPaintProperty('cur-glow', 'line-gradient', gradient(prog, color));
       lastProg = prog;
@@ -367,13 +475,40 @@
   const stage = $('stage');
   const ctx = stage.getContext('2d');
 
+  // Na prévia o canvas fica transparente sobre o mapa ao vivo;
+  // na exportação o quadro do mapa é copiado para dentro do canvas.
+  let fullComposite = false;
   function composite() {
     ctx.save();
-    ctx.fillStyle = state.theme === 'light' ? '#e9ecef' : '#0b0d10';
-    ctx.fillRect(0, 0, W, H);
-    try { if (styleReady) ctx.drawImage(map.getCanvas(), 0, 0, W, H); } catch (e) { /* canvas indisponível */ }
-    drawOverlays();
+    ctx.clearRect(0, 0, W, H);
+    if (fullComposite || !styleReady) {
+      ctx.fillStyle = isLightMap() ? '#e9ecef' : '#0b0d10';
+      if (fullComposite || mapError || !styleReady) ctx.fillRect(0, 0, W, H);
+      try { if (styleReady) ctx.drawImage(map.getCanvas(), 0, 0, W, H); } catch (e) { /* canvas indisponível */ }
+    }
+    if (mapError) drawError(mapError);
+    else drawOverlays();
     ctx.restore();
+  }
+
+  function drawError(msg) {
+    ctx.fillStyle = '#0b0d10';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffb020';
+    ctx.font = font(44, 800);
+    ctx.textAlign = 'center';
+    ctx.fillText('Mapa indisponível', W / 2, 820);
+    ctx.fillStyle = '#fff';
+    ctx.font = font(34, 600);
+    wrapLines(msg, 880).forEach((ln, k) => ctx.fillText(ln, W / 2, 900 + k * 48));
+    ctx.textAlign = 'left';
+  }
+
+  const fmtKm = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
+  function fmtMin(m) {
+    m = Math.round(m);
+    if (m < 60) return `${m} min`;
+    return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}min`;
   }
 
   function vignette() {
@@ -447,7 +582,7 @@
   function drawCard(c) {
     const { r, i, n, a } = c;
     const ride = r.ride;
-    const y0 = 1135 + (1 - a) * 60;
+    const y0 = 975 + (1 - a) * 60;
     ctx.save();
     ctx.globalAlpha = a;
     const x = 40, w = 1000, h = 196;
@@ -459,6 +594,11 @@
     ctx.fillStyle = '#fff';
     ctx.font = font(27, 800);
     ctx.fillText(ride.time || '', x + 30 + lw + 18, y0 + 46);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.font = font(26, 700);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${fmtKm(r.km)}  ·  ${fmtMin(r.min)}`, x + w - 30, y0 + 46);
+    ctx.textAlign = 'left';
 
     const bw = badge(ride.app, x + 30, y0 + 104);
     ctx.fillStyle = '#fff';
@@ -480,19 +620,31 @@
   }
 
   function drawHud(sc) {
-    const y = 1352, h = 146;
+    const y = 1190, h = 140;
     panel(40, y, 640, h, 20, 0.86);
     panel(700, y, 340, h, 20, 0.86);
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.font = font(23, 800);
-    spaced('FATURAMENTO', 68, y + 44, 3.5);
-    spaced('CORRIDAS', 728, y + 44, 3.5);
+    spaced('FATURAMENTO', 68, y + 42, 3.5);
+    spaced('CORRIDAS', 728, y + 42, 3.5);
     ctx.fillStyle = GREEN;
-    ctx.font = font(66, 900);
-    ctx.fillText(brl(sc.revenue), 66, y + 116);
+    ctx.font = font(64, 900);
+    ctx.fillText(brl(sc.revenue), 66, y + 112);
     ctx.fillStyle = '#fff';
     const n = prepared ? prepared.rides.length : 0;
-    ctx.fillText(`${sc.count}/${n}`, 726, y + 116);
+    ctx.fillText(`${sc.count}/${n}`, 726, y + 112);
+
+    const y2 = y + h + 14, h2 = 108;
+    panel(40, y2, 490, h2, 20, 0.86);
+    panel(550, y2, 490, h2, 20, 0.86);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = font(21, 800);
+    spaced('KM RODADOS', 68, y2 + 38, 3.5);
+    spaced('TEMPO RODANDO', 578, y2 + 38, 3.5);
+    ctx.fillStyle = '#fff';
+    ctx.font = font(44, 900);
+    ctx.fillText(fmtKm(sc.km), 66, y2 + 88);
+    ctx.fillText(fmtMin(sc.min), 576, y2 + 88);
   }
 
   function drawFinish(f) {
@@ -502,7 +654,7 @@
     if (pop <= 0) return;
     ctx.save();
     ctx.globalAlpha = clamp(fade, 0, 1);
-    ctx.translate(W / 2, 1230);
+    ctx.translate(W / 2, 1080);
     ctx.scale(pop, pop);
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
@@ -531,7 +683,7 @@
     ctx.textAlign = 'center';
     const lines = wrapLines(c.text, 900).slice(0, 2);
     lines.forEach((ln, k) => {
-      const y = 1580 + k * 56;
+      const y = 1530 + k * 56;
       ctx.lineWidth = 8;
       ctx.strokeStyle = 'rgba(0,0,0,0.75)';
       ctx.lineJoin = 'round';
@@ -584,7 +736,6 @@
     const times = P.rides.map((r) => minutes(r.ride.time)).filter((m) => m != null);
     let hours = null;
     if (times.length >= 2) hours = Math.max(1, Math.round((Math.max(...times) - Math.min(...times)) / 60));
-    const km = P.rides.reduce((s, r) => s + r.path.len, 0) / 1000;
 
     ctx.save();
     ctx.globalAlpha = a;
@@ -603,7 +754,7 @@
     ctx.fillText(brl(P.sum), W / 2, y0 + 230);
     ctx.font = font(34, 600);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText(`${P.rides.length} corridas · ${km.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} km rodados`, W / 2, y0 + 300);
+    ctx.fillText(`${P.rides.length} corridas · ${fmtKm(P.sumKm)} · ${fmtMin(P.sumMin)} rodando`, W / 2, y0 + 300);
     let y = y0 + 380;
     Object.entries(by).forEach(([app, v]) => {
       ctx.textAlign = 'left';
@@ -632,7 +783,7 @@
       return;
     }
     // carro
-    if (sc.car && styleReady) {
+    if (sc.car && styleReady && map) {
       const pt = map.project(sc.car.at);
       const ang = rad(sc.car.heading - map.getBearing());
       ctx.save();
@@ -750,7 +901,7 @@
     const P = prepared;
     const cams = [P.overview];
     P.rides.forEach((r) => {
-      const k = clamp(Math.ceil(r.path.len / 1200), 3, 12);
+      const k = clamp(Math.ceil(r.path.len / 600), 4, 30);
       for (let j = 0; j <= k; j++) cams.push(driveCam(r, (r.path.len * j) / k));
     });
     for (let j = 0; j < cams.length; j++) {
@@ -770,6 +921,7 @@
   let exporting = false;
   async function exportVideo() {
     if (exporting) return;
+    if (!map || mapError) { alert(mapError || 'Mapa indisponível.'); return; }
     const mime = pickMime();
     if (mime === null || !stage.captureStream) { alert('Seu navegador não suporta gravação de vídeo. Use o Chrome ou Safari atualizado.'); return; }
     exporting = true;
@@ -790,6 +942,7 @@
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
       const done = new Promise((res) => (rec.onstop = res));
       hideLoading(); // deixa a prévia visível durante a gravação
+      fullComposite = true;
       rec.start(500);
       lastNow = performance.now();
       playing = true; updatePlayBtn();
@@ -811,6 +964,7 @@
       alert('Não foi possível gerar o vídeo: ' + e.message);
     } finally {
       exporting = false;
+      fullComposite = false;
       setBusy(false);
       hideLoading();
     }
@@ -893,6 +1047,10 @@
           <label class="field"><span>Categoria</span><select data-k="category">${catOpts}</select></label>
           <label class="field"><span>Valor (R$)</span><input inputmode="decimal" data-k="value" value="${esc(r.value)}" placeholder="0,00"></label>
         </div>
+        <div class="row">
+          <label class="field"><span>Km da corrida</span><input inputmode="decimal" data-k="km" data-auto="km" value="${esc(r.km)}" placeholder="Automático"></label>
+          <label class="field"><span>Tempo (min)</span><input inputmode="numeric" data-k="min" data-auto="min" value="${esc(r.min)}" placeholder="Automático"></label>
+        </div>
         ${placeFields('origin', 'Origem', r.origin)}
         ${placeFields('dest', 'Destino', r.dest)}
         <label class="field"><span>Legenda <em>(opcional)</em></span><input data-k="caption" value="${esc(r.caption)}" placeholder="Ex.: Saí de Alphaville"></label>
@@ -903,6 +1061,7 @@
       box.appendChild(el);
     });
     updateTotals();
+    refreshAutoHints();
   }
 
   function placeFields(key, label, p) {
@@ -921,7 +1080,7 @@
       if (el.dataset.k === 'value') updateTotals();
       saveState();
       if (prepared && (el.dataset.k === 'caption' || el.dataset.k === 'time')) requestFrame();
-      if (el.dataset.k === 'value') markDirty();
+      if (el.dataset.k === 'value' || el.dataset.k === 'km' || el.dataset.k === 'min') markDirty();
     } else if (el.dataset.short) {
       r[el.dataset.short] = r[el.dataset.short] || {};
       r[el.dataset.short].short = el.value;
@@ -989,6 +1148,21 @@
     input.onblur = () => setTimeout(() => sug.classList.add('hidden'), 150);
   }
 
+  // Mostra no placeholder o valor calculado pela rota (usado se o campo ficar vazio)
+  function refreshAutoHints() {
+    if (!prepared) return;
+    const boxes = document.querySelectorAll('#rides .ride');
+    state.rides.forEach((ride, i) => {
+      const pr = prepared.rides.find((x) => x.ride === ride);
+      const el = boxes[i];
+      if (!pr || !el) return;
+      const k = el.querySelector('[data-auto="km"]');
+      const m = el.querySelector('[data-auto="min"]');
+      if (k) k.placeholder = `Auto: ${pr.autoKm.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`;
+      if (m) m.placeholder = `Auto: ${pr.autoMin}`;
+    });
+  }
+
   function updateTotals() {
     const sum = state.rides.reduce((s, r) => s + parseMoney(r.value), 0);
     $('totalLabel').textContent = `${state.rides.length} · ${brl(sum)}`;
@@ -1011,7 +1185,7 @@
     state.rides.push({
       time: '', app: 'uber', category: 'UberX', value: '',
       origin: last && last.dest ? { ...last.dest } : null,
-      dest: null, caption: '',
+      dest: null, caption: '', km: '', min: '',
     });
     renderRides();
     saveState();
@@ -1024,16 +1198,41 @@
   };
   $('title').addEventListener('input', (e) => { state.title = e.target.value; saveState(); requestFrame(); });
   $('speed').addEventListener('change', (e) => { state.speed = e.target.value; markDirty(); });
-  $('theme').addEventListener('change', (e) => { state.theme = e.target.value; saveState(); switchTheme(); });
 
   function switchTheme() {
+    if (!map) return;
     styleReady = false;
-    map.setStyle(STYLES[state.theme] || STYLES.dark);
+    map.setStyle(BASES[mapPreset().base], { diff: false });
+  }
+
+  function renderStylePickers() {
+    const ms = $('mapStyles');
+    ms.innerHTML = '';
+    Object.entries(MAP_STYLES).forEach(([id, st]) => {
+      const b = document.createElement('button');
+      b.className = 'map-style' + (state.mapStyle === id ? ' active' : '');
+      b.innerHTML = `<span class="ms-sw" style="background:linear-gradient(135deg, ${st.sw[0]} 0 55%, ${st.sw[1]} 55% 100%)"></span>${esc(st.label)}`;
+      b.onclick = () => {
+        if (state.mapStyle === id) return;
+        state.mapStyle = id; saveState(); renderStylePickers(); switchTheme();
+      };
+      ms.appendChild(b);
+    });
+    const rc = $('routeColors');
+    rc.innerHTML = '';
+    ROUTE_COLORS.forEach((c) => {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (state.routeColor === c.id ? ' active' : '');
+      b.style.background = c.hex;
+      b.title = c.label;
+      b.onclick = () => { state.routeColor = c.id; saveState(); renderStylePickers(); setRouteColor(); };
+      rc.appendChild(b);
+    });
   }
 
   function initForm() {
     $('title').value = state.title || '';
-    $('theme').value = state.theme || 'dark';
+    renderStylePickers();
     $('speed').value = state.speed || '1';
     renderCarPicker();
     renderRides();

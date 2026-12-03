@@ -13,12 +13,11 @@
   <link href="styles.css" rel="stylesheet" />
 </head>
 <body>
-  <!-- Mapa renderizado fora da tela; o vídeo é composto no canvas #stage -->
-  <div id="map"></div>
 
   <div class="app">
     <section class="preview">
       <div class="stage-box">
+        <div id="map"></div>
         <canvas id="stage" width="1080" height="1920"></canvas>
         <div id="loading" class="loading hidden"><div class="spinner"></div><span id="loadingText">Carregando…</span></div>
       </div>
@@ -56,14 +55,15 @@
           <span>Título de abertura <em>(vazio = automático)</em></span>
           <input id="title" type="text" placeholder="Ex.: Fiz R$ 366,44 na Uber" />
         </label>
+        <div class="field">
+          <span>Cor do mapa</span>
+          <div id="mapStyles" class="map-styles"></div>
+        </div>
+        <div class="field">
+          <span>Cor do caminho</span>
+          <div id="routeColors" class="swatches"></div>
+        </div>
         <div class="row">
-          <label class="field">
-            <span>Mapa</span>
-            <select id="theme">
-              <option value="dark">Escuro</option>
-              <option value="light">Claro</option>
-            </select>
-          </label>
           <label class="field">
             <span>Velocidade</span>
             <select id="speed">

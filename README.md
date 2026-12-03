@@ -4,8 +4,9 @@ Protótipo de aplicação web que monta um vídeo vertical (1080×1920, formato 
 
 ## Como usar
 1. Escolha o tipo e a cor do carro.
-2. Cadastre as corridas: horário, app, categoria, valor, origem e destino (busca de endereço) e uma legenda opcional.
-3. **Pré-visualizar** para assistir; **Gerar vídeo** para gravar e baixar (MP4 no Chrome/Safari atuais, WebM nos demais).
+2. Escolha a cor do mapa e a cor do caminho.
+3. Cadastre as corridas: horário, app, categoria, valor, km e tempo (opcionais: se ficarem vazios, vêm da rota calculada), origem e destino (busca de endereço) e uma legenda.
+4. **Pré-visualizar** para assistir; **Gerar vídeo** para gravar e baixar (MP4 no Chrome/Safari atuais, WebM nos demais).
 
 As corridas ficam salvas no navegador.
 
