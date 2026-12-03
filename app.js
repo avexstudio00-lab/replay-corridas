@@ -648,12 +648,45 @@
       drawHud(sc);
       drawCaption(sc.caption);
     }
+    drawWatermark();
     // créditos do mapa (obrigatório)
     ctx.textAlign = 'right';
     ctx.font = font(18, 600);
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.fillText('© OpenStreetMap © CARTO', W - 24, H - 22);
     ctx.textAlign = 'left';
+  }
+
+  // Marca d'água da Avex Studio (aparece em todos os quadros do vídeo)
+  function drawWatermark() {
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.font = font(26, 900);
+    const label = 'AVEX STUDIO';
+    const sp = 6;
+    const tw = [...label].reduce((a, c) => a + ctx.measureText(c).width, 0) + sp * (label.length - 1);
+    const box = 44, gap = 14;
+    const total = box + gap + tw;
+    const x = (W - total) / 2, y = 196;
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 12;
+    roundRect(ctx, x, y - box / 2, box, box, 12);
+    ctx.fillStyle = GREEN;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#04130b';
+    ctx.beginPath();
+    ctx.moveTo(x + box / 2, y - 11);
+    ctx.lineTo(x + box / 2 + 12, y + 10);
+    ctx.lineTo(x + box / 2 - 12, y + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    spaced(label, x + box + gap, y + 1, sp);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   }
 
   function carHex() {
