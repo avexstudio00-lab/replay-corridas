@@ -1019,44 +1019,91 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
+  // Corridas abertas no editor (as demais ficam recolhidas mostrando um resumo)
+  const openRides = new Set();
+
+  function rideSummary(r) {
+    const o = (r.origin && (r.origin.short || r.origin.label)) || '—';
+    const d = (r.dest && (r.dest.short || r.dest.label)) || '—';
+    const app = r.app === 'uber' ? 'Uber' : '99';
+    const v = parseMoney(r.value);
+    return {
+      top: `${r.time || '--:--'} · ${/^(uber|99)/i.test(r.category || '') ? r.category : `${app} ${r.category || ''}`}`.trim(),
+      route: `${o} → ${d}`,
+      value: v ? brl(v) : 'R$ --',
+    };
+  }
+
   function renderRides() {
     const box = $('rides');
     box.innerHTML = '';
+    if (!openRides.size && state.rides[0]) openRides.add(state.rides[0]);
     state.rides.forEach((r, i) => {
       const el = document.createElement('div');
-      el.className = 'ride';
+      const open = openRides.has(r);
+      el.className = 'ride' + (open ? ' open' : '');
       const cats = CATEGORIES[r.app] || [];
       const catOpts = cats.map((c) => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
-      const warn = !placeOk(r.origin) || !placeOk(r.dest) ? '<div class="warn">Escolha origem e destino na lista de sugestões.</div>' : '';
+      const missing = !placeOk(r.origin) || !placeOk(r.dest);
+      const sm = rideSummary(r);
       el.innerHTML = `
-        <div class="ride-head">
-          <span class="ride-num">Corrida ${i + 1}</span>
-          <div class="ride-actions">
-            <button class="btn small" data-act="up" ${i === 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn small" data-act="down" ${i === state.rides.length - 1 ? 'disabled' : ''}>↓</button>
-            <button class="btn small" data-act="del">Remover</button>
+        <button type="button" class="ride-head" data-toggle>
+          <span class="ride-num">${i + 1}</span>
+          <span class="ride-sum">
+            <span class="ride-sum-top">${esc(sm.top)}${missing ? ' <b class="dot-warn">• falta trajeto</b>' : ''}</span>
+            <span class="ride-sum-route">${esc(sm.route)}</span>
+          </span>
+          <span class="ride-sum-value">${esc(sm.value)}</span>
+          <span class="chev">${open ? '▴' : '▾'}</span>
+        </button>
+        <div class="ride-body">
+          <div class="sec-title">Corrida</div>
+          <div class="grid2">
+            <label class="field"><span>Horário</span><input type="time" data-k="time" value="${esc(r.time)}"></label>
+            <label class="field"><span>Valor (R$)</span><input inputmode="decimal" data-k="value" value="${esc(r.value)}" placeholder="0,00"></label>
           </div>
-        </div>
-        <div class="row">
-          <label class="field"><span>Horário</span><input type="time" data-k="time" value="${esc(r.time)}"></label>
-          <label class="field"><span>App</span>
-            <select data-k="app"><option value="uber" ${r.app === 'uber' ? 'selected' : ''}>Uber</option><option value="99" ${r.app === '99' ? 'selected' : ''}>99</option></select>
-          </label>
-        </div>
-        <div class="row">
+          <div class="field">
+            <span>Aplicativo</span>
+            <div class="seg">
+              <button type="button" class="seg-btn uber ${r.app === 'uber' ? 'on' : ''}" data-app="uber">Uber</button>
+              <button type="button" class="seg-btn n99 ${r.app === '99' ? 'on' : ''}" data-app="99">99</button>
+            </div>
+          </div>
           <label class="field"><span>Categoria</span><select data-k="category">${catOpts}</select></label>
-          <label class="field"><span>Valor (R$)</span><input inputmode="decimal" data-k="value" value="${esc(r.value)}" placeholder="0,00"></label>
-        </div>
-        <div class="row">
-          <label class="field"><span>Km da corrida</span><input inputmode="decimal" data-k="km" data-auto="km" value="${esc(r.km)}" placeholder="Automático"></label>
-          <label class="field"><span>Tempo (min)</span><input inputmode="numeric" data-k="min" data-auto="min" value="${esc(r.min)}" placeholder="Automático"></label>
-        </div>
-        ${placeFields('origin', 'Origem', r.origin)}
-        ${placeFields('dest', 'Destino', r.dest)}
-        <label class="field"><span>Legenda <em>(opcional)</em></span><input data-k="caption" value="${esc(r.caption)}" placeholder="Ex.: Saí de Alphaville"></label>
-        ${warn}`;
-      el.addEventListener('input', (e) => onRideInput(i, e));
-      el.addEventListener('change', (e) => onRideChange(i, e));
+
+          <div class="sec-title">Trajeto</div>
+          ${placeFields('origin', 'Origem', r.origin, 'o')}
+          ${placeFields('dest', 'Destino', r.dest, 'd')}
+          ${missing ? '<div class="warn">Digite o endereço e toque numa das sugestões da lista.</div>' : ''}
+
+          <div class="sec-title">Distância e tempo <em>(opcional)</em></div>
+          <div class="grid2">
+            <label class="field"><span>Km da corrida</span><input inputmode="decimal" data-k="km" data-auto="km" value="${esc(r.km)}" placeholder="Automático"></label>
+            <label class="field"><span>Tempo (min)</span><input inputmode="numeric" data-k="min" data-auto="min" value="${esc(r.min)}" placeholder="Automático"></label>
+          </div>
+          <p class="help">Se deixar em branco, o site usa a distância e o tempo calculados pela rota.</p>
+
+          <div class="sec-title">Legenda <em>(opcional)</em></div>
+          <label class="field"><input data-k="caption" value="${esc(r.caption)}" placeholder="Ex.: Saí de Alphaville" aria-label="Legenda"></label>
+
+          <div class="ride-actions">
+            <button type="button" class="btn small" data-act="up" ${i === 0 ? 'disabled' : ''}>↑ Subir</button>
+            <button type="button" class="btn small" data-act="down" ${i === state.rides.length - 1 ? 'disabled' : ''}>↓ Descer</button>
+            <button type="button" class="btn small danger" data-act="del">Remover</button>
+          </div>
+        </div>`;
+      el.addEventListener('input', (e) => { onRideInput(i, e); refreshSummary(el, r); });
+      el.addEventListener('change', (e) => { onRideChange(i, e); refreshSummary(el, r); });
+      el.querySelector('[data-toggle]').onclick = () => {
+        if (openRides.has(r)) openRides.delete(r); else openRides.add(r);
+        renderRides();
+      };
+      el.querySelectorAll('[data-app]').forEach((b) => (b.onclick = () => {
+        if (r.app === b.dataset.app) return;
+        r.app = b.dataset.app;
+        r.category = CATEGORIES[r.app][0];
+        saveState(); markDirty(); renderRides();
+      }));
       el.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => rideAction(i, b.dataset.act)));
       box.appendChild(el);
     });
@@ -1064,11 +1111,23 @@
     refreshAutoHints();
   }
 
-  function placeFields(key, label, p) {
+  function refreshSummary(el, r) {
+    const sm = rideSummary(r);
+    const top = el.querySelector('.ride-sum-top');
+    const missing = !placeOk(r.origin) || !placeOk(r.dest);
+    if (top) top.innerHTML = esc(sm.top) + (missing ? ' <b class="dot-warn">• falta trajeto</b>' : '');
+    el.querySelector('.ride-sum-route').textContent = sm.route;
+    el.querySelector('.ride-sum-value').textContent = sm.value;
+  }
+
+  function placeFields(key, label, p, kind) {
     p = p || {};
-    return `<div class="place-row">
-      <label class="field"><span>${label}</span><input data-place="${key}" value="${esc(p.label)}" placeholder="Buscar endereço ou bairro" autocomplete="off"><div class="suggest hidden" data-sug="${key}"></div></label>
-      <label class="field"><span>Nome no vídeo</span><input data-short="${key}" value="${esc(p.short)}" placeholder="Bairro"></label>
+    return `<div class="place">
+      <div class="place-marker ${kind}"></div>
+      <div class="place-fields">
+        <label class="field"><span>${label}</span><input data-place="${key}" value="${esc(p.label)}" placeholder="Buscar endereço ou bairro" autocomplete="off"><div class="suggest hidden" data-sug="${key}"></div></label>
+        <label class="field"><span>Nome que aparece no vídeo</span><input data-short="${key}" value="${esc(p.short)}" placeholder="Ex.: Vila Olímpia"></label>
+      </div>
     </div>`;
   }
 
@@ -1095,10 +1154,6 @@
     const el = e.target;
     if (el.tagName !== 'SELECT') return;
     r[el.dataset.k] = el.value;
-    if (el.dataset.k === 'app') {
-      r.category = CATEGORIES[r.app][0];
-      renderRides();
-    }
     saveState(); markDirty();
   }
 
@@ -1182,17 +1237,22 @@
   $('btnExport').onclick = exportVideo;
   $('btnAdd').onclick = () => {
     const last = state.rides[state.rides.length - 1];
-    state.rides.push({
+    const nr = {
       time: '', app: 'uber', category: 'UberX', value: '',
       origin: last && last.dest ? { ...last.dest } : null,
       dest: null, caption: '', km: '', min: '',
-    });
+    };
+    state.rides.push(nr);
+    openRides.clear(); openRides.add(nr);
     renderRides();
     saveState();
+    const els = document.querySelectorAll('#rides .ride');
+    if (els.length) els[els.length - 1].scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $('btnReset').onclick = () => {
     if (!confirm('Substituir suas corridas pelo exemplo?')) return;
     state = JSON.parse(JSON.stringify(EXAMPLE));
+    openRides.clear();
     initForm(); markDirty();
     switchTheme();
   };
