@@ -10,6 +10,9 @@ Protótipo de aplicação web que monta um vídeo vertical (1080×1920, formato 
 
 As corridas ficam salvas no navegador.
 
+## Narração
+Em "Narração das legendas" o usuário escolhe uma das 4 vozes masculinas em português (Faber, Cadu, Jeff, Edresson, modelos Piper da rhasspy, licença MIT). A voz é gerada no próprio navegador, sem servidor e sem custo; o modelo (~60 MB) é baixado uma vez e fica guardado. A legenda de cada corrida é narrada quando aparece, e o trecho se alonga se a fala for mais longa que a animação.
+
 ## Instalar como app
 O site é um PWA: no Android/Chrome/Edge aparece o botão **Instalar**; no iPhone, o botão mostra o passo a passo (Compartilhar → Adicionar à Tela de Início). Depois de instalado, abre em tela cheia com ícone próprio.
 
@@ -25,4 +28,5 @@ O site é um PWA: no Android/Chrome/Edge aparece o botão **Instalar**; no iPhon
 - `styles.css`: visual
 - `cars.js`: desenho dos carros vistos de cima
 - `app.js`: estado, rotas, linha do tempo da animação, overlays e exportação
+- `voice.js`, `vendor/piper-phonemize.js`: narração (Piper + ONNX Runtime Web)
 - `pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/`: instalação como app

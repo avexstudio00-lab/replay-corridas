@@ -57,6 +57,7 @@
     title: '',
     mapStyle: 'dark',
     routeColor: 'verde',
+    voice: 'none',
     speed: '1',
     rides: [
       {
@@ -88,6 +89,7 @@
       if (s && Array.isArray(s.rides)) {
         if (!s.mapStyle) s.mapStyle = s.theme === 'light' ? 'light' : 'dark';
         if (!s.routeColor) s.routeColor = 'verde';
+        if (!s.voice) s.voice = 'none';
         return s;
       }
     } catch (e) { /* sem storage */ }
@@ -283,6 +285,69 @@
     }, 20000);
   }
 
+  // ---------- Narração (vozes Piper no navegador) ----------
+  let actx = null;
+  let sources = [];
+  const narrCache = new Map(); // "voz|texto" -> { pcm, sampleRate }
+  function audioCtx() {
+    if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function waitVoiceLib() {
+    if (window.Voice) return Promise.resolve(window.Voice);
+    return new Promise((res, rej) => {
+      const to = setTimeout(() => rej(new Error('motor de voz não carregou')), 20000);
+      window.addEventListener('voice-ready', () => { clearTimeout(to); res(window.Voice); }, { once: true });
+    });
+  }
+  async function synthCached(text, voice, onProgress) {
+    const key = voice + '|' + text;
+    if (!narrCache.has(key)) {
+      const V = await waitVoiceLib();
+      narrCache.set(key, await V.synth(text, voice, { onProgress }));
+    }
+    return narrCache.get(key);
+  }
+  function toBuffer(o) {
+    const ctx = audioCtx();
+    if (!ctx) return null;
+    const buf = ctx.createBuffer(1, o.pcm.length, o.sampleRate);
+    buf.copyToChannel(o.pcm, 0);
+    return buf;
+  }
+  async function narrate(list) {
+    const todo = list.filter((r) => (r.ride.caption || '').trim());
+    for (let k = 0; k < todo.length; k++) {
+      const r = todo[k];
+      showLoading(`Gerando narração ${k + 1}/${todo.length}…`);
+      const o = await synthCached(r.ride.caption.trim(), state.voice, (p) => showLoading(`Baixando a voz (só na primeira vez)… ${Math.round(p * 100)}%`));
+      r.audio = toBuffer(o);
+    }
+    list.forEach((r) => { if (!(r.ride.caption || '').trim()) r.audio = null; });
+  }
+  function stopNarration() {
+    sources.forEach((s) => { try { s.stop(); } catch (e) { /* já parou */ } });
+    sources = [];
+  }
+  function startNarration(fromT, dest) {
+    stopNarration();
+    const ctx = audioCtx();
+    if (!ctx || !prepared) return;
+    const now = ctx.currentTime + 0.03;
+    prepared.rides.forEach((r) => {
+      if (!r.audio) return;
+      const st = r.narrStart, en = st + r.audio.duration;
+      if (en <= fromT) return;
+      const src = ctx.createBufferSource();
+      src.buffer = r.audio;
+      src.connect(ctx.destination);
+      if (dest) src.connect(dest);
+      if (st >= fromT) src.start(now + (st - fromT)); else src.start(now, fromT - st);
+      sources.push(src);
+    });
+  }
+
   // ---------- Timeline ----------
   let prepared = null; // { rides:[{ride,path,...}], segs, total, overview }
   let preparing = null;
@@ -307,6 +372,10 @@
           autoKm: path.len / 1000, autoMin: Math.max(1, Math.round(path.duration / 60)),
         });
       }
+      if (state.voice && state.voice !== 'none') {
+        try { await narrate(list); }
+        catch (e) { console.error(e); alert('Não foi possível gerar a narração: ' + e.message + '\nO vídeo segue sem voz.'); list.forEach((r) => (r.audio = null)); }
+      } else list.forEach((r) => (r.audio = null));
       const speed = parseFloat(state.speed) || 1;
       const segs = [];
       let t = 0;
@@ -317,9 +386,13 @@
         r.before = acc; acc += r.value; r.after = acc;
         r.kmBefore = accKm; accKm += r.km; r.kmAfter = accKm;
         r.minBefore = accMin; accMin += r.min; r.minAfter = accMin;
-        push('move', SEG.move * (i === 0 ? 1.2 : 1), i);
+        const moveDur = SEG.move * (i === 0 ? 1.2 : 1);
+        r.narrStart = t + moveDur * 0.6; // a legenda aparece em 60% do deslocamento
+        push('move', moveDur, i);
         const km = r.path.len / 1000;
-        push('drive', clamp(3.2 + km * 0.32, 3.8, 9) * speed, i);
+        let driveDur = clamp(3.2 + km * 0.32, 3.8, 9) * speed;
+        if (r.audio) driveDur = Math.max(driveDur, r.audio.duration - moveDur * 0.4 + 0.5);
+        push('drive', driveDur, i);
         push('finish', SEG.finish, i);
       });
       push('outro', SEG.outro);
@@ -880,11 +953,13 @@
   function updatePlayBtn() { $('btnPlay').textContent = playing ? '❚❚ Pausar' : '▶ Pré-visualizar'; }
 
   async function togglePlay() {
-    if (playing) { playing = false; updatePlayBtn(); return; }
+    if (playing) { playing = false; stopNarration(); updatePlayBtn(); return; }
+    audioCtx(); // precisa nascer no toque do usuário (iPhone)
     await prepare();
     if (!prepared.rides.length) { alert('Adicione pelo menos uma corrida com origem e destino.'); return; }
     if (t >= prepared.total - 0.05) t = 0;
     lastNow = performance.now();
+    startNarration(t);
     playing = true;
     updatePlayBtn();
   }
@@ -912,8 +987,10 @@
   }
 
   // ---------- Exportação ----------
-  function pickMime() {
-    const opts = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  function pickMime(withAudio) {
+    const opts = withAudio
+      ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,opus', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+      : ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
     if (!window.MediaRecorder) return null;
     return opts.find((m) => MediaRecorder.isTypeSupported(m)) || '';
   }
@@ -922,7 +999,8 @@
   async function exportVideo() {
     if (exporting) return;
     if (!map || mapError) { alert(mapError || 'Mapa indisponível.'); return; }
-    const mime = pickMime();
+    audioCtx(); // nasce no toque do usuário
+    let mime = pickMime(false);
     if (mime === null || !stage.captureStream) { alert('Seu navegador não suporta gravação de vídeo. Use o Chrome ou Safari atualizado.'); return; }
     exporting = true;
     setBusy(true);
@@ -936,7 +1014,14 @@
       showLoading('Gravando vídeo… mantenha esta aba aberta');
       $('loading').classList.add('recording');
 
-      const stream = stage.captureStream(30);
+      const hasVoice = prepared.rides.some((r) => r.audio);
+      const vstream = stage.captureStream(30);
+      let stream = vstream, dest = null;
+      if (hasVoice && actx && actx.createMediaStreamDestination) {
+        dest = actx.createMediaStreamDestination();
+        stream = new MediaStream([...vstream.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+        mime = pickMime(true);
+      }
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 10_000_000 } : { videoBitsPerSecond: 10_000_000 });
       const chunks = [];
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -945,6 +1030,15 @@
       fullComposite = true;
       rec.start(500);
       lastNow = performance.now();
+      if (dest) {
+        startNarration(0, dest);
+        // fonte silenciosa: mantém a faixa de áudio contínua do início ao fim do vídeo
+        try {
+          const g = actx.createGain(); g.gain.value = 0; g.connect(dest);
+          const osc = actx.createOscillator(); osc.connect(g); osc.start();
+          sources.push(osc);
+        } catch (e) { /* ok */ }
+      }
       playing = true; updatePlayBtn();
       await new Promise((res) => (onEnd = res));
       rec.stop();
@@ -965,6 +1059,7 @@
     } finally {
       exporting = false;
       fullComposite = false;
+      stopNarration();
       setBusy(false);
       hideLoading();
     }
@@ -1139,6 +1234,7 @@
       if (el.dataset.k === 'value') updateTotals();
       saveState();
       if (prepared && (el.dataset.k === 'caption' || el.dataset.k === 'time')) requestFrame();
+      if (el.dataset.k === 'caption' && state.voice !== 'none') markDirty();
       if (el.dataset.k === 'value' || el.dataset.k === 'km' || el.dataset.k === 'min') markDirty();
     } else if (el.dataset.short) {
       r[el.dataset.short] = r[el.dataset.short] || {};
@@ -1227,7 +1323,7 @@
   let scrubbing = false;
   $('scrub').addEventListener('input', async (e) => {
     scrubbing = true;
-    playing = false; updatePlayBtn();
+    playing = false; stopNarration(); updatePlayBtn();
     await prepare();
     t = (e.target.value / 1000) * prepared.total;
     requestFrame();
@@ -1265,6 +1361,59 @@
     map.setStyle(BASES[mapPreset().base], { diff: false });
   }
 
+  const VOICE_LIST = [
+    { id: 'faber', label: 'Faber', desc: 'Voz masculina' },
+    { id: 'cadu', label: 'Cadu', desc: 'Voz masculina' },
+    { id: 'jeff', label: 'Jeff', desc: 'Voz masculina' },
+    { id: 'edresson', label: 'Edresson', desc: 'Voz masculina' },
+  ];
+  function renderVoicePicker() {
+    const box = $('voices');
+    box.innerHTML = '';
+    [{ id: 'none', label: 'Sem voz', desc: 'Só legenda' }, ...VOICE_LIST].forEach((v) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'voice' + (state.voice === v.id ? ' active' : '');
+      b.innerHTML = `<b>${esc(v.label)}</b><small>${esc(v.desc)}</small>`;
+      b.onclick = () => {
+        if (state.voice === v.id) return;
+        audioCtx();
+        state.voice = v.id; saveState(); renderVoicePicker(); markDirty();
+      };
+      box.appendChild(b);
+    });
+    const on = state.voice !== 'none';
+    $('btnVoiceTest').classList.toggle('hidden', !on);
+    const note = $('voiceNote');
+    if (!on) { note.textContent = 'Escolha uma voz para narrar as legendas no vídeo.'; return; }
+    note.textContent = 'Vozes masculinas em português. Na primeira vez baixa ~60 MB.';
+    waitVoiceLib().then((V) => V.isDownloaded(state.voice)).then((ok) => {
+      if (ok && state.voice !== 'none') note.textContent = '✓ Voz baixada neste aparelho.';
+    }).catch(() => {});
+  }
+
+  let testing = null;
+  $('btnVoiceTest').onclick = async () => {
+    const ctx = audioCtx();
+    if (testing) { try { testing.stop(); } catch (e) { /* ok */ } testing = null; }
+    const v = VOICE_LIST.find((x) => x.id === state.voice);
+    if (!v || !ctx) return;
+    const btn = $('btnVoiceTest');
+    btn.disabled = true; btn.textContent = 'Carregando…';
+    try {
+      const o = await synthCached(`Fala, pessoal! Aqui é o ${v.label}, narrando o seu dia de corridas.`, state.voice,
+        (p) => { btn.textContent = `Baixando ${Math.round(p * 100)}%`; });
+      const src = ctx.createBufferSource();
+      src.buffer = toBuffer(o); src.connect(ctx.destination); src.start();
+      testing = src;
+      renderVoicePicker();
+    } catch (e) {
+      alert('Não foi possível carregar a voz: ' + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '▶ Ouvir voz';
+    }
+  };
+
   function renderStylePickers() {
     const ms = $('mapStyles');
     ms.innerHTML = '';
@@ -1293,6 +1442,7 @@
   function initForm() {
     $('title').value = state.title || '';
     renderStylePickers();
+    renderVoicePicker();
     $('speed').value = state.speed || '1';
     renderCarPicker();
     renderRides();

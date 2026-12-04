@@ -145,3 +145,12 @@ button, input, select { font: inherit; color: inherit; }
 .install-bar span { flex: 1; min-width: 0; }
 .install-bar b { color: var(--text); }
 .bar-x { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; padding: 6px; }
+
+/* ---------- Narração ---------- */
+.voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.voice { background: var(--panel2); border: 2px solid transparent; border-radius: 12px; padding: 10px; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.voice b { color: var(--text); font-size: 14px; }
+.voice small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.voice.active { border-color: var(--green); }
+.voice-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
+.voice-note { font-size: 12px; color: var(--muted); font-weight: 500; }
