@@ -127,3 +127,21 @@ button, input, select { font: inherit; color: inherit; }
 .field input, .field select { font-size: 16px; min-width: 0; min-height: 46px; }
 .field input[type=time] { -webkit-appearance: none; appearance: none; display: block; text-align: left; }
 .field input[type=time]::-webkit-date-and-time-value { text-align: left; }
+
+/* ---------- Instalação (PWA) ---------- */
+.brand { flex-wrap: wrap; }
+.brand > div:nth-child(2) { flex: 1; min-width: 0; }
+.btn.install { background: transparent; border-color: var(--green); color: var(--green); padding: 9px 14px; font-size: 14px; }
+.sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+.sheet-card { width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; margin-bottom: env(safe-area-inset-bottom); }
+.sheet-card img { border-radius: 16px; }
+.sheet-card h3 { margin: 0; font-size: 19px; font-weight: 900; }
+#installSteps { color: var(--muted); font-size: 15px; line-height: 1.5; text-align: left; width: 100%; }
+#installSteps ol { margin: 0; padding-left: 22px; }
+#installSteps b { color: var(--text); }
+@media (display-mode: standalone) { .app { padding-top: max(14px, env(safe-area-inset-top)); } }
+.install-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; font-size: 14px; color: var(--muted); }
+.install-bar img { border-radius: 10px; flex: none; }
+.install-bar span { flex: 1; min-width: 0; }
+.install-bar b { color: var(--text); }
+.bar-x { background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; padding: 6px; }

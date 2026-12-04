@@ -10,6 +10,9 @@ Protótipo de aplicação web que monta um vídeo vertical (1080×1920, formato 
 
 As corridas ficam salvas no navegador.
 
+## Instalar como app
+O site é um PWA: no Android/Chrome/Edge aparece o botão **Instalar**; no iPhone, o botão mostra o passo a passo (Compartilhar → Adicionar à Tela de Início). Depois de instalado, abre em tela cheia com ícone próprio.
+
 ## Tecnologia
 - Site estático (HTML/CSS/JS puro), sem etapa de build. Deploy na Vercel.
 - Mapa: MapLibre GL + estilos CARTO (dados © OpenStreetMap).
@@ -22,3 +25,4 @@ As corridas ficam salvas no navegador.
 - `styles.css`: visual
 - `cars.js`: desenho dos carros vistos de cima
 - `app.js`: estado, rotas, linha do tempo da animação, overlays e exportação
+- `pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/`: instalação como app

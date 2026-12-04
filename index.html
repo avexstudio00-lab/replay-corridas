@@ -6,6 +6,14 @@
   <title>Replay de Corridas · Avex Studio</title>
   <meta name="author" content="Avex Studio" />
   <meta name="theme-color" content="#0b0d10" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/icons/favicon.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Replay Corridas" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Monte o vídeo do seu dia de corridas no mapa. Desenvolvido por Avex Studio." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -15,6 +23,12 @@
 <body>
 
   <div class="app">
+    <div id="installBar" class="install-bar hidden">
+      <img src="/icons/icon-192.png" alt="" width="40" height="40" />
+      <span><b>Instale o app</b> e abra direto da tela inicial</span>
+      <button id="btnInstallBar" class="btn primary small">Instalar</button>
+      <button id="btnInstallBarClose" class="bar-x" aria-label="Fechar">✕</button>
+    </div>
     <section class="preview">
       <div class="stage-box">
         <div id="map"></div>
@@ -41,6 +55,7 @@
           <h1>Replay de Corridas</h1>
           <p>Monte o vídeo do seu dia no mapa</p>
         </div>
+        <button id="btnInstall" class="btn install hidden">⤓ Instalar app</button>
       </header>
 
       <div class="card">
@@ -93,8 +108,18 @@
     </section>
   </div>
 
+  <div id="installSheet" class="sheet hidden" role="dialog" aria-modal="true">
+    <div class="sheet-card">
+      <img src="/icons/icon-192.png" alt="" width="64" height="64" />
+      <h3>Instalar o Replay de Corridas</h3>
+      <div id="installSteps"></div>
+      <button id="btnSheetClose" class="btn primary wide">Entendi</button>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="cars.js"></script>
   <script src="app.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>
