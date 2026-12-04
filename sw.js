@@ -1,7 +1,7 @@
 // Service worker do Replay de Corridas.
 // Arquivos do app: rede primeiro (pega sempre a versão nova), cache como reserva offline.
 // Bibliotecas e fontes de CDN: cache primeiro. Mapa, rotas e busca: sempre pela rede.
-const VERSION = 'rc-v2';
+const VERSION = 'rc-v3';
 const APP_SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/cars.js', '/pwa.js', '/voice.js', '/vendor/piper-phonemize.js', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/icons/favicon.png',
